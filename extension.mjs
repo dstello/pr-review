@@ -197,7 +197,7 @@ async function analyze(st, models) {
     if (st.status === "running") return;
     const selected = { ...st.models, ...Object.fromEntries(Object.entries(models ?? {}).filter(([, v]) => v)) };
     try {
-        validateModels(await modelCatalog(), selected);
+        validateModels(await modelCatalog(session), selected);
     } catch (error) {
         st.status = "error";
         st.error = String(error?.message ?? error);
@@ -285,7 +285,7 @@ async function ask(st, { thread, fi, hi, line, side, finding, question, model })
     if (!question) throw new CanvasError("invalid_question", "Type a question.");
     let t = st.chats.find((c) => c.id === thread);
     const chosen = model || t?.model || st.models.hunkModel;
-    validateModels(await modelCatalog(), { ...st.models, hunkModel: chosen });
+    validateModels(await modelCatalog(session), { ...st.models, hunkModel: chosen });
     const id = /^[\w-]{1,64}$/.test(thread ?? "") ? thread : randomUUID();
     if (!t && hi != null) {
         const f = st.files[fi], h = f?.hunks[hi], note = st.notes[`${fi}:${hi}`];
@@ -391,7 +391,7 @@ async function ensureServer() {
                 res.setHeader("Content-Type", "text/javascript");
                 return res.end(await readFile(join(HERE, "models.mjs")));
             }
-            if (url.pathname === "/api/models") return json(200, { models: await modelCatalog(), defaults: DEFAULT_MODELS });
+            if (url.pathname === "/api/models") return json(200, { models: await modelCatalog(session), defaults: DEFAULT_MODELS });
             if (url.pathname.startsWith("/assets/")) {
                 const name = url.pathname.slice(8);
                 if (!/^[\w.-]+$/.test(name)) return res.writeHead(400).end();
@@ -425,7 +425,7 @@ async function ensureServer() {
             }
             if (url.pathname === "/api/analyze" && req.method === "POST") {
                 const models = await readJson(req);
-                validateModels(await modelCatalog(), { ...st.models, ...models });
+                validateModels(await modelCatalog(session), { ...st.models, ...models });
                 analyze(st, models);
                 return json(200, { ok: true });
             }
