@@ -1,4 +1,4 @@
-export const DEFAULT_MODELS = { hunkModel: "gpt-6-luna", reviewModel: "claude-opus-5.5" };
+export const DEFAULT_MODELS = { hunkModel: "gpt-6-luna", reviewModel: "gpt-6.1-sol" };
 
 export function availableModels(models) {
     return models.filter((m) => m.id !== "auto" && m.policy?.state !== "disabled");
