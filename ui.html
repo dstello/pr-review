@@ -308,7 +308,7 @@
   </div>
 </div>
 <script type="module">
-import { modelChoices, validateModels } from "/models.mjs";
+import { chatRole, lightweight, modelChoices, retiredSol, validateModels } from "/models.mjs";
 const key = new URLSearchParams(location.search).get("key");
 const q = `key=${encodeURIComponent(key)}`;
 const $ = (id) => document.getElementById(id);
@@ -546,7 +546,7 @@ function renderReview() {
     + `<div class="finding-chat-slot" data-i="${r.findings.indexOf(x)}"></div></div>`;
   $("review").innerHTML = error
     + `<div class="Box"><div class="Box-header d-flex flex-items-center"><h2 class="Box-title flex-1">Review</h2><span class="color-fg-muted f6">${esc(state.models?.reviewModel)}</span></div>`
-    + `<div class="Box-body"><dl class="mt-0"><dt>Intent</dt><dd>${md(r.intent) || "—"}</dd><dt>Approach</dt><dd>${md(r.approach) || "—"}</dd></dl></div></div>`
+    + `<div class="Box-body"><dl class="mt-0"><dt>Intent</dt><dd>${md(r.intent) || "—"}</dd><dt>Approach</dt><dd>${md(r.approach) || "—"}</dd></dl><div class="review-chat-slot"></div></div></div>`
     + `<div class="Box"><div class="Box-header"><h2 class="Box-title">Findings <span class="Counter">${findings.length}</span></h2></div>`
     + (findings.length ? findings.map(row).join("") : `<div class="Box-body color-fg-muted">The review found no confirmed problems.</div>`) + `</div>`
     + (r.openQuestions?.length ? `<div><h3 class="f5 mb-2">Open questions</h3><ul>${r.openQuestions.map((q) => `<li>${md(q)}</li>`).join("")}</ul></div>` : "")
@@ -671,9 +671,13 @@ askBtn.onclick = (e) => {
 };
 
 const chatEls = new Map(); // thread id → card element; kept across layouts so drafts and focus survive
-const chatModel = () => $("hunk-model").disabled ? state.models?.hunkModel : $("hunk-model").value || state.models?.hunkModel;
-function fillChatModel(sel, selected) {
-  const choices = catalog.length ? modelChoices(catalog, "hunkModel", selected) : [];
+const chatModel = (role) => modelSelects[role].disabled ? state.models?.[role] : modelSelects[role].value || state.models?.[role];
+function fillChatModel(sel, t, selected = t.model) {
+  const role = chatRole(t);
+  const models = role === "reviewModel" ? catalog.filter((m) => !lightweight(m)) : catalog;
+  if (!selected || retiredSol(selected) || (role === "reviewModel" && catalog.length && !models.some((m) => m.id === selected))) selected = chatModel(role);
+  const choices = modelChoices(models, role, selected);
+  if (role === "reviewModel" && catalog.length && !choices.some((m) => m.id === selected)) selected = choices[0]?.id ?? "";
   sel.innerHTML = (choices.some((m) => m.id === selected) ? "" : `<option value="${esc(selected)}">${esc(selected)}</option>`)
     + choices.map((m) => `<option value="${esc(m.id)}">${esc(m.name ?? m.id)}</option>`).join("");
   sel.value = selected;
@@ -705,7 +709,7 @@ const chatForm = (cls, label) => `<form class="${cls} chat-form"><textarea class
 const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 function wireChat(el, t) {
   const form = el.querySelector("form");
-  fillChatModel(form.model, t.model ?? chatModel());
+  fillChatModel(form.model, t);
   form.model.onchange = () => updateChat(el, el.thread);
   form.question.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
   // Inline chats re-render with their card, so only line chats re-layout while typing.
@@ -717,7 +721,7 @@ function wireChat(el, t) {
     form.question.value = "";
     updateChat(el, { ...t, model: form.model.value, status: "running", error: null, messages: [...t.messages, { role: "user", text: question }] });
     try {
-      await api(`/api/ask?${q}`, { method: "POST", body: JSON.stringify({ thread: t.id, fi: t.fi, hi: t.hi, line: t.line, side: t.side, finding: t.finding, question, model: form.model.value }) });
+      await api(`/api/ask?${q}`, { method: "POST", body: JSON.stringify({ thread: t.id, fi: t.fi, hi: t.hi, line: t.line, side: t.side, finding: t.finding, general: t.general, question, model: form.model.value }) });
       el.draft = false;
     } catch (x) {
       form.question.value ||= question;
@@ -730,12 +734,18 @@ function wireChat(el, t) {
 // The Review and Code tabs each get their own element for a finding; both show the same thread.
 const findingChats = new Map(); // "code:3" / "review:3" → <details>
 const hunkChats = new Map();
+let reviewChat;
 let findingsKey = "";
 const saveFocus = () => {
   const el = document.activeElement;
   return el?.closest?.(".finding-chat") ? { el, sel: [el.selectionStart, el.selectionEnd] } : null;
 };
 function mountFindingChats(root, scope, active) {
+  const reviewSlot = root.querySelector(".review-chat-slot");
+  if (reviewSlot) {
+    reviewChat ??= createInlineChat(state.chats?.find((c) => c.general) ?? { id: "review-chat", general: true, messages: [] }, "review");
+    reviewSlot.replaceWith(reviewChat);
+  }
   for (const slot of root.querySelectorAll(".finding-chat-slot")) slot.replaceWith(findingChat(+slot.dataset.i, scope));
   for (const slot of root.querySelectorAll(".hunk-chat-slot")) slot.replaceWith(hunkChat(+slot.dataset.fi, +slot.dataset.hi));
   if (active?.el.isConnected && document.activeElement !== active.el) {
@@ -783,10 +793,15 @@ function updateChat(el, t) {
 }
 function syncChats() {
   const threads = state.chats ?? [];
+  if (!state.review) reviewChat = null;
   for (const key of hunkChats.keys()) if (!state.notes?.[key]) hunkChats.delete(key);
   const k = JSON.stringify(state.review?.findings ?? []);
   if (k !== findingsKey) { findingsKey = k; findingChats.clear(); }
   for (const t of threads) {
+    if (t.general) {
+      if (reviewChat) { reviewChat.draft = false; updateChat(reviewChat, t); }
+      continue;
+    }
     if (t.hi != null) {
       const el = hunkChats.get(`${t.fi}:${t.hi}`);
       if (el) { el.draft = false; updateChat(el, t); }
@@ -960,8 +975,8 @@ function refreshModels() {
       + choices.map((m) => `<option value="${esc(m.id)}">${esc(m.name ?? m.id)}</option>`).join("");
     el.value = selected;
   }
-  for (const el of [...chatEls.values(), ...findingChats.values(), ...hunkChats.values()]) {
-    fillChatModel(el.querySelector("select"), el.querySelector("select").value);
+  for (const el of [...chatEls.values(), ...findingChats.values(), ...hunkChats.values(), ...[reviewChat].filter(Boolean)]) {
+    fillChatModel(el.querySelector("select"), el.thread, el.querySelector("select").value);
     updateChat(el, el.thread);
   }
   try { selectedModels(); $("model-error").textContent = ""; }
@@ -972,7 +987,8 @@ async function loadModels() {
     const result = await api("/api/models");
     catalog = result.models;
     for (const [role, el] of Object.entries(modelSelects)) {
-      const selected = localStorage.getItem(`prr-${role}`) ?? state?.models?.[role] ?? result.defaults[role];
+      const saved = localStorage.getItem(`prr-${role}`) ?? state?.models?.[role];
+      const selected = !saved || retiredSol(saved) ? result.defaults[role] : saved;
       el.innerHTML = `<option value="${esc(selected)}">${esc(selected)}</option>`;
       el.disabled = false;
       el.onchange = () => { localStorage.setItem(`prr-${role}`, el.value); refreshModels(); };
@@ -981,7 +997,7 @@ async function loadModels() {
   } catch (error) {
     modelLoadError = `Cannot load models: ${error.message}`;
     $("model-error").textContent = modelLoadError;
-    for (const el of [...chatEls.values(), ...findingChats.values(), ...hunkChats.values()]) updateChat(el, el.thread);
+    for (const el of [...chatEls.values(), ...findingChats.values(), ...hunkChats.values(), ...[reviewChat].filter(Boolean)]) updateChat(el, el.thread);
   }
 }
 document.querySelectorAll(".new-review").forEach((form) => {

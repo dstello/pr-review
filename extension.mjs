@@ -13,7 +13,7 @@ import { joinSession, createCanvas, defineWorkflow, CanvasError } from "@github/
 import { hunkAt, parseDiff } from "./diff.mjs";
 import { HUNK_SCHEMA, REVIEW_SCHEMA } from "./schemas.mjs";
 import { gh } from "./gh.mjs";
-import { DEFAULT_MODELS, validateModels } from "./models.mjs";
+import { chatRole, DEFAULT_MODELS, defaultModels, lightweight, validateModels } from "./models.mjs";
 import { modelCatalog } from "./model-catalog.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -163,6 +163,7 @@ async function removeReview(file) {
 
 // The stack menu opens a layer with analyze: false, so moving through a stack costs no model calls.
 async function openReview({ pr, file, instance, hunkModel, reviewModel, analyze: run = true }) {
+    if (!file && !reviewModel) reviewModel = defaultModels(await modelCatalog(session)).reviewModel;
     const st = file ? await restore(file) : await load({ pr, hunkModel, reviewModel });
     if (st.status === "idle" && run) analyze(st);
     if (instance) instances.set(instance, st.key);
@@ -207,7 +208,7 @@ async function analyze(st, models) {
     if (st.status === "running") return;
     if (identity(st.meta, st.models) !== identity(st.meta, selected)) delete st.file;
     st.models = selected;
-    Object.assign(st, { status: "running", error: null, notes: {}, review: null, chats: st.chats.filter((c) => c.finding == null && c.hi == null), progress: { done: 0, total: hunkTargets(st).length + 1 } });
+    Object.assign(st, { status: "running", error: null, notes: {}, review: null, chats: st.chats.filter((c) => !c.general && c.finding == null && c.hi == null), progress: { done: 0, total: hunkTargets(st).length + 1 } });
     push(st);
     try {
         const run = await session.workflow.run(WORKFLOW, {
@@ -279,15 +280,24 @@ const analyzeWorkflow = defineWorkflow({
     },
 });
 
-// Line chat: one thread per question anchor; the small model answers by default.
-async function ask(st, { thread, fi, hi, line, side, finding, question, model }) {
+// Line chat: one thread per question anchor.
+async function ask(st, { thread, fi, hi, line, side, finding, general, question, model }) {
     question = String(question ?? "").trim();
     if (!question) throw new CanvasError("invalid_question", "Type a question.");
     let t = st.chats.find((c) => c.id === thread);
-    const chosen = model || t?.model || st.models.hunkModel;
-    validateModels(await modelCatalog(session), { ...st.models, hunkModel: chosen });
+    const role = chatRole(t ?? { general, finding });
+    const catalog = await modelCatalog(session);
+    const chosen = model || (role === "hunkModel" && t?.model) || st.models[role];
+    const selected = catalog.find((m) => m.id === chosen);
+    if (!selected || (role === "reviewModel" && lightweight(selected))) {
+        throw new CanvasError("invalid_model", role === "reviewModel" ? "Choose an available large review model." : "Choose an available chat model.");
+    }
     const id = /^[\w-]{1,64}$/.test(thread ?? "") ? thread : randomUUID();
-    if (!t && hi != null) {
+    if ((general === true || t?.general) && (!st.review || (t && !t.general))) throw new CanvasError("invalid_review", "The review is not available. Analyze the PR again.");
+    if (!t && general === true) {
+        t = { id, general: true, messages: [] };
+        st.chats.push(t);
+    } else if (!t && hi != null) {
         const f = st.files[fi], h = f?.hunks[hi], note = st.notes[`${fi}:${hi}`];
         if (!Number.isInteger(fi) || !Number.isInteger(hi) || !h || !note || note.trivial) throw new CanvasError("invalid_hunk", "The explanation is not loaded. Analyze the PR again.");
         t = { id, fi, hi, path: f.path, messages: [] };
@@ -338,7 +348,7 @@ const ANSWER_SCHEMA = { type: "object", required: ["answer"], properties: { answ
 const askWorkflow = defineWorkflow({
     meta: {
         name: ASK_WORKFLOW,
-        description: "Internal to the PR Review canvas: answers a question about a finding, explanation, or diff line. args: { key: string, id: string }.",
+        description: "Internal to the PR Review canvas: answers a question about a review, finding, explanation, or diff line. args: { key: string, id: string }.",
         phases: [{ title: "Answer" }],
         argsSchema: { type: "object", required: ["key", "id"], properties: { key: { type: "string" }, id: { type: "string" } } },
     },
@@ -347,9 +357,11 @@ const askWorkflow = defineWorkflow({
         const t = st?.chats.find((c) => c.id === ctx.args.id);
         if (!t) throw new Error(`Question ${ctx.args.id} is not loaded in the canvas`);
         const h = t.hi != null ? st.files[t.fi]?.hunks[t.hi] : null;
-        const hunk = (h ? [h.header, ...h.lines].join("\n") : hunkAt(st.files[t.fi], t.line, t.side) ?? "").slice(0, 8000);
+        const hunk = t.general ? st.diff.slice(0, MAX_REVIEW_DIFF) : (h ? [h.header, ...h.lines].join("\n") : hunkAt(st.files[t.fi], t.line, t.side) ?? "").slice(0, 8000);
         const x = t.finding != null ? st.review?.findings?.[t.finding] : null;
-        const subject = x
+        const subject = t.general
+            ? `A code reviewer asks about this review and its findings:\n${JSON.stringify(st.review, null, 2)}\nUse the review and diff as context. Correct any finding that is wrong.${st.diff.length > MAX_REVIEW_DIFF ? " The diff below is truncated." : ""}`
+            : x
             ? `A code reviewer asks about this review finding on \`${t.path}\`${t.line ? ` line ${t.line}` : ""}:\n${JSON.stringify(x, ["severity", "title", "scenario", "impact", "evidence", "detail", "fix"], 2)}\nExplain or defend the finding. If the question shows that the finding is wrong, say so.`
             : h
                 ? `A code reviewer asks about this hunk explanation for \`${t.path}\`:\n${st.notes[`${t.fi}:${t.hi}`]?.summary ?? ""}\nExplain or correct the explanation using the diff below.`
@@ -391,7 +403,10 @@ async function ensureServer() {
                 res.setHeader("Content-Type", "text/javascript");
                 return res.end(await readFile(join(HERE, "models.mjs")));
             }
-            if (url.pathname === "/api/models") return json(200, { models: await modelCatalog(session), defaults: DEFAULT_MODELS });
+            if (url.pathname === "/api/models") {
+                const models = await modelCatalog(session);
+                return json(200, { models, defaults: defaultModels(models) });
+            }
             if (url.pathname.startsWith("/assets/")) {
                 const name = url.pathname.slice(8);
                 if (!/^[\w.-]+$/.test(name)) return res.writeHead(400).end();

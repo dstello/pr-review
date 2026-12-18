@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availableModels, modelChoices, validateModels } from "./models.mjs";
+import { availableModels, defaultModels, modelChoices, validateModels } from "./models.mjs";
+
+test("prefer Neon and keep Luna when only Astra is available for review", () => {
+    const astra = { id: "gpt-6.3-astra" };
+    assert.deepEqual(defaultModels([astra, { id: "gemini-4-neon" }]), { reviewModel: "gemini-4-neon", hunkModel: "gpt-6-luna" });
+    assert.deepEqual(defaultModels([astra]), { reviewModel: astra.id, hunkModel: "gpt-6-luna" });
+});
+
+test("review choices keep the preferred models even at the picker limit and exclude retired Sol selections", () => {
+    const wanted = ["gpt-6.2-sol", "gpt-6.3-astra", "gemini-4-neon", "claude-opus-5.5"];
+    const models = ["gpt-6-sol", "gpt-6.1-sol-fast", "gpt-6.1-sol", "claude-sonnet-5", "gpt-5.3-codex", ...wanted].map(id => ({ id }));
+    assert.deepEqual(modelChoices(models, "reviewModel", "gpt-6.1-sol").map(m => m.id), [...wanted, "claude-sonnet-5"]);
+    assert.deepEqual(availableModels(models).filter(m => m.id.includes("-sol")).map(m => m.id), ["gpt-6.2-sol"]);
+});
 
 test("model pickers use runtime categories and preserve unavailable selections", () => {
     const models = [

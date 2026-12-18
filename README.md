@@ -6,7 +6,9 @@ To install the canvas, ask Copilot: “Install the PR Review canvas from [github
 
 - **Review:** a larger model explains the intent and reports risks with evidence and suggested fixes.
 - **Code:** a smaller model explains each hunk. Findings appear beside the relevant lines.
-- **Ask Copilot:** ask questions about a finding, hunk explanation, or code line, with context added automatically.
+- **Ask Copilot:** ask questions about the review, a finding, a hunk explanation, or a code line. The canvas adds context automatically.
+
+Reviews, review chats, and finding chats default to Gemini 4 Neon. If Neon is unavailable, the canvas uses GPT-6.3 Astra when available. Inline notes, hunk chats, and line chats default to GPT-6 Luna.
 
 Includes syntax highlighting, unified and split diffs, a collapsible file tree, stack navigation, and saved reviews. Settings control models and test-file visibility.
 

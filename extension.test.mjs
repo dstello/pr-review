@@ -5,6 +5,7 @@ import { join, basename } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
+import { chatRole, lightweight } from "./models.mjs";
 
 const source = await readFile(new URL("./extension.mjs", import.meta.url), "utf8");
 const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
@@ -187,7 +188,7 @@ test("explanation questions validate their hunk and retain its anchor", async ()
         st.files = [{ path: "a.js", hunks: [{ header: "@@ -1 +1 @@", lines: ["-x", "+y"] }] }];
         st.notes["0:0"] = { summary: "Replace x with y" };
         const c = context({
-            modelCatalog: async () => [], validateModels: () => {}, push: () => {},
+            chatRole, lightweight, modelCatalog: async () => [{ id: "small" }], push: () => {},
             ASK_WORKFLOW: "ask", session: { workflow: { run: async () => ({ status: "completed" }) } },
             persistChats: async () => {},
         });
@@ -196,6 +197,7 @@ test("explanation questions validate their hunk and retain its anchor", async ()
         assert.equal(st.chats.length, 0);
         await c.ask(st, { thread: "hunk-0-0", fi: 0, hi: 0, question: "Why?" });
         assert.equal(st.chats[0].hi, 0);
+        assert.equal(st.chats[0].model, "small");
         assert.equal(st.chats[0].path, "a.js");
         assert.equal(st.chats[0].messages[0].text, "Why?");
     });
@@ -218,3 +220,70 @@ test("explanation questions validate their hunk and retain its anchor", async ()
         } });
         assert.equal(st.chats[0].messages[1].text, "The call is obsolete.");
     });
+
+test("review questions use the whole review and findings without the PR description", async () => {
+    const st = state();
+    st.meta.body = "Excluded description";
+    st.diff = "diff --git a/a.js b/a.js\n+new code";
+    st.review = { intent: "Improve safety", approach: "Validate input", findings: [{ title: "Missing check", file: "a.js", line: 1, severity: "warning", evidence: "input is unchecked" }], openQuestions: ["Who calls this?"], bottomLine: "Risk remains" };
+    st.chats = [{ id: "review-chat", general: true, model: "small", messages: [{ role: "user", text: "What is the risk?" }] }];
+    const c = context({ defineWorkflow: x => x, ASK_WORKFLOW: "ask", MAX_REVIEW_DIFF: 150000, STE: "", EMPHASIS: "", hunkAt: () => assert.fail("not a line question") });
+    c.states.set(st.key, st);
+    runInNewContext(section("const ANSWER_SCHEMA", "// One shared loopback server") + ";globalThis.workflow = askWorkflow;", c);
+    await c.workflow.run({ args: { key: st.key, id: "review-chat" }, agent: async prompt => {
+        for (const text of ["Improve safety", "Missing check", "input is unchecked", "Who calls this?", "+new code", "What is the risk?"]) assert.ok(prompt.includes(text), text);
+        assert.ok(!prompt.includes("Excluded description"));
+        return { answer: "The input is unchecked." };
+    } });
+    assert.equal(st.chats[0].messages[1].text, "The input is unchecked.");
+});
+
+test("review questions require a review and retain one conversation", async () => {
+    const st = state();
+    const c = context({
+        chatRole, lightweight, modelCatalog: async () => [{ id: "small", modelPickerCategory: "lightweight" }, { id: "large" }], push: () => {},
+        ASK_WORKFLOW: "ask", session: { workflow: { run: async () => ({ status: "completed" }) } },
+        persistChats: async () => {},
+    });
+    runInNewContext(section("async function ask(", "async function persistChats(") + ";globalThis.ask = ask;", c);
+    st.review = null;
+    await assert.rejects(c.ask(st, { thread: "review-chat", general: true, question: "Why?" }), /review is not available/);
+    st.review = { findings: [] };
+    await c.ask(st, { thread: "review-chat", general: true, question: "Why?" });
+    await new Promise(setImmediate);
+    await c.ask(st, { thread: "review-chat", general: true, question: "What next?" });
+    assert.equal(st.chats.length, 1);
+    assert.equal(st.chats[0].general, true);
+    assert.equal(st.chats[0].model, "large");
+    assert.equal(st.chats[0].messages.length, 2);
+    st.review.findings.push({ file: "a.js", fi: 0 });
+    await c.ask(st, { thread: "finding-0", finding: 0, question: "Why?" });
+    assert.equal(st.chats[1].model, "large");
+    await assert.rejects(c.ask(st, { thread: "finding-0", model: "small", question: "Why?" }), /large review model/);
+});
+
+test("saved reviews restore the general conversation", async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "pr-review-test-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const st = state();
+    st.chats.push({ id: "review-chat", general: true, status: "done", messages: [{ role: "user", text: "Why?" }, { role: "assistant", text: "Because." }] });
+    const c = storage(context({ ARTIFACTS: dir, settle: chats => chats, parseDiff: () => [], placeFinding: (_, x) => x }));
+    await c.save(st);
+    const restored = await c.restore(basename(c.cachePath(st)));
+    assert.equal(restored.chats[0].general, true);
+    assert.equal(restored.chats[0].messages[1].text, "Because.");
+});
+
+test("reanalyzing clears the general conversation but keeps line chats", async () => {
+    const st = state();
+    st.chats = [{ id: "review-chat", general: true }, { id: "finding-0", finding: 0 }, { id: "line", fi: 0, line: 1 }];
+    const c = context({
+        modelCatalog: async () => [], validateModels: () => {}, identity: () => "same",
+        hunkTargets: () => [], push: () => {}, save: async () => {}, WORKFLOW: "analyze",
+        session: { workflow: { run: async () => ({ status: "completed" }) } },
+    });
+    runInNewContext(section("async function analyze(", "const analyzeWorkflow") + ";globalThis.analyze = analyze;", c);
+    await c.analyze(st);
+    assert.equal(st.chats.length, 1);
+    assert.equal(st.chats[0].id, "line");
+});
