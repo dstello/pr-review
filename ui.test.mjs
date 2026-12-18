@@ -40,6 +40,38 @@ test("renderDiff relies on draw for one syntax highlight pass", () => {
     assert.equal(passes, 1);
 });
 
+test("the compact file tree does not overwrite the desktop preference", () => {
+    const elements = { scroller: { addEventListener() {} }, "show-pane": {}, tree: {}, files: { setAttribute() {} } };
+    const panel = { matches: true };
+    const c = { $: id => elements[id], matchMedia: () => panel, document: { addEventListener() {} },
+        ICON: {}, state: null, localStorage: { getItem: () => "1" } };
+    runInNewContext(section("function setTree(", "// Drag or use") + ";restoreTree();", c);
+    assert.equal(elements.tree.hidden, true);
+    elements.files.onclick();
+    assert.equal(elements.tree.hidden, false);
+    elements.files.onclick();
+    panel.matches = false;
+    panel.onchange();
+    assert.equal(elements.tree.hidden, false);
+});
+
+test("word wrap saves the choice and realigns notes on each toggle", () => {
+    let enabled = false, layouts = 0;
+    const diff = { classList: { toggle: (_, value) => enabled = value, contains: () => enabled } };
+    const wrap = { setAttribute: (_, value) => wrap.checked = value };
+    const saved = new Map();
+    const c = { wrap, $: () => diff, localStorage: { setItem: saved.set.bind(saved) },
+        queueLayout: () => layouts++, closeMenu() {} };
+    runInNewContext(section("function setWrap(", "function setTests("), c);
+    for (const expected of [true, false]) {
+        wrap.onclick();
+        assert.equal(enabled, expected);
+        assert.equal(wrap.checked, expected);
+        assert.equal(saved.get("prr-wrap"), expected ? "1" : "0");
+    }
+    assert.equal(layouts, 2);
+});
+
 test("GitHub links leave sentence punctuation outside the link", () => {
     const c = { key: "example/repo#1" };
     runInNewContext(section("const esc =", "const hunkSummary =") + ";globalThis.md = md;", c);

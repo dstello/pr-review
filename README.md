@@ -10,7 +10,7 @@ To install the canvas, ask Copilot: “Install the PR Review canvas from [github
 
 Reviews, review chats, and finding chats default to Gemini 4 Neon. If Neon is unavailable, the canvas uses GPT-6.3 Astra when available. Inline notes, hunk chats, and line chats default to GPT-6 Luna.
 
-Includes syntax highlighting, unified and split diffs, a collapsible file tree, stack navigation, and saved reviews. Settings control models and test-file visibility.
+Includes syntax highlighting, unified and split diffs, a collapsible file tree, stack navigation, and saved reviews. Settings control word wrap, models, and test-file visibility.
 
 ## Use
 

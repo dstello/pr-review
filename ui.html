@@ -1,7 +1,8 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/assets/primer.css">
 <link rel="stylesheet" href="/assets/primer-dark.css">
 <link rel="stylesheet" href="/assets/diff2html.min.css">
@@ -16,6 +17,13 @@
   #app :focus-visible { outline: 2px solid var(--focus-outlineColor, var(--fgColor-accent)); outline-offset: -2px; }
   #bar { display: flex; gap: var(--base-size-12, 12px); align-items: center; padding: var(--base-size-8, 8px) var(--base-size-16, 16px); border-bottom: 1px solid var(--borderColor-default); }
   #bar h1 { font-size: var(--text-title-size-small, 16px); font-weight: 600; margin: 0; flex: 1; min-width: 0; }
+  #title { display: block; }
+  #title > .color-fg-muted { display: block; font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
+  #bar .SelectMenu-modal { max-width: calc(100vw - 24px); }
+  #bar summary.btn { min-height: 32px; }
+  #bar :is(#settings summary, #files) { padding: 6px 8px; }
+  #app :is(input, textarea) { min-width: 0; caret-color: var(--fgColor-accent); }
+  #app :is(.Counter, .diffstat) { font-variant-numeric: tabular-nums; }
   /* Settings menu: grouped like the github.com diff settings menu. */
   #settings .SelectMenu { right: 0; }
   #settings .SelectMenu-modal { width: 300px; }
@@ -55,23 +63,47 @@
   .stack-base i::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--fgColor-muted); border-radius: 50%; box-sizing: border-box; }
   #stack-error:empty { display: none; }
   .analyze-prompt { padding: 24px 16px; text-align: center; color: var(--fgColor-muted); }
-  #scroller { flex: 1; overflow: auto; display: grid; grid-template-columns: var(--lw, minmax(320px, 35fr)) minmax(0, 65fr) var(--tw, 240px); align-items: start; }
-  #scroller:has(#tree[hidden]) { grid-template-columns: var(--lw, minmax(320px, 35fr)) minmax(0, 65fr); }
+  #scroller { flex: 1; overflow: auto; display: grid; grid-template-columns: var(--lw, minmax(320px, 35fr)) minmax(320px, 65fr) var(--tw, 240px); align-items: start; }
+  #scroller:has(:where(#tree[hidden])) { grid-template-columns: var(--lw, minmax(320px, 35fr)) minmax(320px, 65fr); }
+  #show-pane { display: none; }
+  @media (max-width: 880px) {
+    #bar { gap: 6px; padding: 8px; flex-wrap: wrap; }
+    #bar h1 { order: 1; flex-basis: 100%; }
+    #settings { margin-left: auto; }
+    #empty.blankslate { padding: 32px 16px; }
+    #app #scroller { grid-template-columns: 320px minmax(320px, 1fr); }
+    #scroller .resizer { display: none; }
+    #app #tree { grid-area: 1 / 1 / 2 / -1; justify-self: end; right: 0; z-index: 4; width: min(100vw, 320px); background: var(--bgColor-default); }
+    #left, #diff { grid-row: 1; }
+    #left { grid-column: 1; }
+    #diff { grid-column: 2; }
+  }
+  @media (max-width: 639px) {
+    #show-pane { display: inline-block; }
+    #app #scroller { grid-template-columns: 100% 100%; scroll-snap-type: x mandatory; }
+    #left, #diff { scroll-snap-align: start; }
+    #empty .new-review { flex-direction: column; }
+  }
   #left { position: relative; min-width: 0; min-height: 100%; border-right: 1px solid var(--borderColor-default); }
   #tabs { position: sticky; top: 0; z-index: 2; background: var(--bgColor-default); padding: 0 var(--base-size-16, 16px); }
   #review { position: sticky; top: var(--th, 48px); max-height: calc(var(--sh, 100vh) - var(--th, 48px)); overflow-y: auto; overscroll-behavior: contain; padding: var(--base-size-16, 16px); max-width: 72ch; }
   #review > * + * { margin-top: var(--base-size-16, 16px); }
-  #review dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px var(--base-size-12, 12px); margin: 8px 0 0; }
-  #review dt { color: var(--fgColor-muted); font-weight: 400; }
-  #review dd { margin: 0; min-width: 0; }
+  #review .Box-header { padding: 10px 16px; }
+  #review dl { margin: 12px 0 0; }
+  #review dt { font-size: 12px; font-weight: 600; color: var(--fgColor-muted); }
+  #review dd { margin: 2px 0 0; }
+  #review dd + dt, #review li + li { margin-top: 12px; }
+  #review .Box-row strong { flex-basis: 100%; }
+  #review .Box-row, #review dd, #review li, #left p { line-height: 1.55; }
   #review, #notes { overflow-wrap: anywhere; }
   #review { overflow-x: hidden; }
   #review ul { padding-left: 20px; margin: 0; }
-  .loc { font: 12px var(--fontStack-monospace); color: var(--fgColor-accent); background: none; border: 0; padding: 0; cursor: pointer; }
+  .loc { font: 12px/18px var(--fontStack-monospace); color: var(--fgColor-accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
   .loc:hover { text-decoration: underline; }
   #notes { position: relative; padding: var(--base-size-16, 16px); }
   #tree { position: sticky; top: 0; min-width: 0; height: var(--sh, 100vh); font-size: 13px; line-height: 20px; border-left: 1px solid var(--borderColor-default); }
   #tree-body { height: 100%; overflow: auto; padding: var(--base-size-8, 8px); }
+  #tree-body h2 { margin: 4px 8px 8px; font-size: 14px; font-weight: 600; }
   .resizer { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 3; touch-action: none; }
   .resizer:hover, .resizer:focus-visible, .resizer.drag { background: var(--bgColor-accent-emphasis); outline: none; }
   #left > .resizer { right: -4px; } #tree > .resizer { left: -4px; }
@@ -90,13 +122,25 @@
   #tree details > div { margin-left: 11px; padding-left: 4px; border-left: 1px solid transparent; }
   #tree:hover details > div { border-left-color: var(--borderColor-muted); }
   #tree button[aria-current="true"] { background: var(--control-transparent-bgColor-selected); font-weight: 600; }
-  @media (prefers-reduced-motion: reduce) { #tree summary .chev { transition: none; } }
-  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  @media (prefers-reduced-motion: reduce) { #tree summary .chev, #diff .fold svg { transition: none; } }
+  #tree .dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; flex: none; }
   .dot.blocking, .dot.error { background: var(--fgColor-danger); } .dot.warning { background: var(--fgColor-attention); } .dot.info { background: var(--fgColor-accent); }
-  #diff { min-width: 0; padding: var(--base-size-8, 8px); }
+  @media (prefers-reduced-motion: reduce) { #app .AnimatedEllipsis::after { animation: none; } }
+  #diff { min-width: 0; padding: var(--base-size-8, 8px); container-type: inline-size; }
   /* diff2html line numbers are position:absolute; without a positioned ancestor inside #scroller they don't scroll with it. */
   #diff .d2h-file-wrapper { position: relative; margin-bottom: var(--base-size-16, 16px); border-radius: 6px; }
   #diff .d2h-code-line-ctn { tab-size: 4; }
+  #diff.wrap .d2h-file-diff :is(table, tbody) { display: block; }
+  #diff.wrap :is(.d2h-code-line, .d2h-code-side-line) {
+    display: flex; box-sizing: border-box; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #diff.wrap .d2h-code-line-ctn { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #diff.wrap .d2h-code-line-ctn :is(ins, del) { display: inline; }
+  /* Share grid rows across the two diff tables so wrapped lines stay aligned. */
+  #diff.wrap .d2h-files-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column; }
+  #diff.wrap .d2h-files-diff :is(.d2h-file-side-diff, .d2h-code-wrapper, table, tbody) { display: contents; }
+  #diff.wrap tr { display: flex; position: relative; }
+  #diff.wrap td:last-child { width: 100%; min-width: 0; }
   #diff .d2h-tag { display: none; }
   .octicon { fill: var(--fgColor-muted); flex: none; vertical-align: text-bottom; }
   #tree button.muted { color: var(--fgColor-muted); }
@@ -112,6 +156,8 @@
   .review-open .octicon { margin-top: 2px; visibility: hidden; }
   .review-item[aria-checked="true"] .review-open .octicon { visibility: visible; }
   .review-open .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .review-delete.btn-octicon { padding: 8px; }
+  .review-delete:hover .octicon { fill: var(--fgColor-danger); }
   #app.empty #scroller, #app.empty .pr-only { display: none !important; }
   #app:not(.empty) #empty { display: none; }
   #empty .new-review { max-width: 560px; margin: 16px auto 0; }
@@ -123,7 +169,11 @@
     font-family: inherit; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); border-radius: 6px 6px 0 0;
   }
   #diff .d2h-file-name-wrapper { flex: 1; min-width: 0; gap: 8px; font-size: 12px; }
-  #diff .d2h-file-name { font-family: var(--fontStack-monospace); font-weight: 600; color: var(--fgColor-default); }
+  #diff .d2h-file-name { font-family: var(--fontStack-monospace); font-weight: 600; color: var(--fgColor-default); white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
+  @container (max-width: 520px) {
+    #diff .d2h-file-name-wrapper { flex-wrap: wrap; gap: 2px 8px; }
+    #diff .diffstat i { display: none; }
+  }
   #diff .folded .d2h-file-header { border-bottom: 0; border-radius: 6px; }
   #diff .folded > :not(.d2h-file-header) { display: none; }
   .fold { display: flex; padding: 4px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
@@ -138,9 +188,9 @@
   .viewed input { margin: 0; accent-color: var(--bgColor-accent-emphasis); }
   #diff .d2h-diff-table { font: 12px/20px var(--fontStack-monospace); }
   #diff .d2h-code-linenumber, #diff .d2h-code-side-linenumber { border: 0; padding: 0 10px; color: var(--fgColor-muted); background-color: var(--bgColor-default); }
-  #diff .d2h-code-side-linenumber { width: 50px; }
+  #diff .d2h-code-side-linenumber { width: 50px; padding: 0 3px; }
   #diff .d2h-code-linenumber { width: 100px; padding: 0; }
-  #diff .line-num1, #diff .line-num2 { width: 50px; padding: 0 10px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+  #diff .line-num1, #diff .line-num2 { width: 50px; padding: 0 3px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
   #diff .d2h-code-side-line { padding: 0 10px 0 60px; width: calc(100% - 70px); }
   #diff .d2h-code-line { padding: 0 10px 0 110px; width: calc(100% - 120px); }
   #diff .d2h-code-line-prefix { padding-right: 8px; }
@@ -164,7 +214,7 @@
   .chat-note .Box-header { color: var(--fgColor-default); }
   .chat-note .Box-header .octicon:first-child { color: var(--fgColor-accent); }
   .chat-note .chat-close { flex: none; margin: -4px -6px -4px 0; padding: 4px; }
-  .chat-msgs { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; font-size: 13px; line-height: 1.5; }
+  .chat-msgs { display: flex; flex-direction: column; gap: 12px; max-height: 320px; overflow-y: auto; font-size: 14px; line-height: 1.5; }
   .chat-msgs:empty { display: none; }
   .chat-msgs p { margin: 0; }
   .chat-q { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: 12px 12px 4px 12px; background: var(--bgColor-neutral-muted); }
@@ -174,7 +224,10 @@
   .chat-actions { display: flex; align-items: center; gap: 8px; }
   .chat-actions select { flex: 1; min-width: 0; }
   .finding-chat { margin-top: 8px; }
-  .finding-chat > summary { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; color: var(--fgColor-muted); cursor: pointer; list-style: none; border-radius: 4px; }
+  .finding-chat > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; font-weight: 500; color: var(--fgColor-muted); cursor: pointer; list-style: none; border-radius: 4px; }
+  .finding-chat > summary .octicon { fill: currentColor; }
+  .finding-chat > summary .octicon:last-child { transform: rotate(-90deg); }
+  .finding-chat[open] > summary .octicon:last-child { transform: none; }
   .finding-chat > summary::-webkit-details-marker { display: none; }
   .finding-chat > summary:hover, .finding-chat[open] > summary { color: var(--fgColor-accent); }
   .finding-chat > summary:focus-visible { outline: 2px solid var(--focus-outlineColor); outline-offset: 2px; }
@@ -261,7 +314,8 @@
       </div></div>
     </details>
     <h1 class="Truncate"><span id="title" class="Truncate-text">Loading pull request<span class="AnimatedEllipsis"></span></span></h1>
-    <span id="status" class="color-fg-muted f6 pr-only"></span>
+    <span id="status" class="color-fg-muted f6 pr-only" role="status"></span>
+    <button id="show-pane" class="btn btn-sm pr-only" type="button" aria-controls="diff left">Show diff</button>
     <details id="settings" class="details-reset details-overlay position-relative">
       <summary class="btn btn-sm" aria-haspopup="menu" aria-label="Review settings" title="Review settings"><span id="settings-icon"></span></summary>
       <div class="SelectMenu"><div class="SelectMenu-modal">
@@ -271,6 +325,7 @@
             <button id="unified" class="SelectMenu-item" type="button" role="menuitemradio" aria-checked="true"><svg class="octicon SelectMenu-icon SelectMenu-icon--check" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg><span>Unified</span></button>
             <button id="split" class="SelectMenu-item" type="button" role="menuitemradio" aria-checked="false"><svg class="octicon SelectMenu-icon SelectMenu-icon--check" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg><span>Split</span></button>
           </div>
+          <button id="wrap" class="SelectMenu-item pr-only" type="button" role="menuitemcheckbox" aria-checked="false"><span>Word wrap</span></button>
           <hr class="pr-only">
           <button id="tests" class="SelectMenu-item pr-only" type="button" role="menuitemcheckbox" aria-checked="false" hidden><svg class="octicon SelectMenu-icon SelectMenu-icon--check" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg><span>Hide tests<span id="test-count" class="desc"></span></span></button>
           <hr class="pr-only" id="tests-sep" hidden>
@@ -389,10 +444,13 @@ function renderDiff() {
   wrappers().forEach((w, fi) => {
     const hd = w.querySelector(".d2h-file-header");
     w.dataset.fi = fi;
+    const split = w.querySelector(".d2h-files-diff");
+    if (split) split.style.setProperty("--rows", split.querySelector("tbody").rows.length);
     w.hunkRows = [...(w.querySelector(".d2h-file-side-diff") ?? w).querySelectorAll("tbody tr")].filter((tr) => tr.querySelector("td.d2h-info"));
     hd.querySelector("svg.d2h-icon")?.remove();
     hd.insertAdjacentHTML("afterbegin", `<button class="fold" type="button">${ICON.chevron}</button>`);
     hd.querySelector(".d2h-file-name").insertAdjacentHTML("afterend", diffstat(files[fi]));
+    hd.querySelector(".d2h-file-name").title = files[fi].path;
     hd.insertAdjacentHTML("beforeend", `<label class="viewed btn btn-sm"><input type="checkbox"> Viewed</label>`);
   });
   applyFiles();
@@ -466,7 +524,7 @@ function renderTree() {
       const path = dir + name;
       return `<details data-dir="${esc(path)}"${closedDirs.has(path) ? "" : " open"}><summary title="${esc(path.slice(0, -1))}">${icon("chev", ICON.chevron)}${icon("dir-open", ICON.dirOpen)}${icon("dir-closed", ICON.dir)}<span>${esc(name.slice(0, -1))}</span></summary><div>${walk(v, path)}</div></details>`;
     }).join("");
-  $("tree-body").innerHTML = walk(compact(root));
+  $("tree-body").innerHTML = `<h2>Changed files <span class="Counter">${files.length}</span></h2>` + walk(compact(root));
   markCurrentFile();
 }
 // Folder open/closed state survives re-renders when the review updates.
@@ -488,7 +546,7 @@ function markCurrentFile() {
   currentFi = fi;
   prev?.removeAttribute("aria-current");
   btn?.setAttribute("aria-current", "true");
-  btn?.scrollIntoView({ block: "nearest" });
+  btn?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 let spyFrame = 0;
 $("scroller").addEventListener("scroll", () => { spyFrame ||= requestAnimationFrame(() => { spyFrame = 0; markCurrentFile(); }); }, { passive: true });
@@ -498,6 +556,7 @@ $("tree").addEventListener("click", (e) => {
   const fi = e.target.closest("button")?.dataset.fi;
   if (fi == null) return;
   if (!shown(fi)) setTests(false);
+  if (compactPanel.matches) setTree(false);
   scrollToFile(fi);
 });
 
@@ -773,7 +832,7 @@ function hunkChat(fi, hi) {
 function createInlineChat(t, subject) {
   const el = document.createElement("details");
   el.className = "finding-chat";
-  el.innerHTML = `<summary>${ICON.copilot}Ask Copilot</summary><div class="chat-msgs" aria-live="polite"></div>` + chatForm("", `Ask Copilot about this ${subject}`);
+  el.innerHTML = `<summary>${ICON.copilot}Ask Copilot${ICON.chevron}</summary><div class="chat-msgs" aria-live="polite"></div>` + chatForm("", `Ask Copilot about this ${subject}`);
   el.draft = !t.messages.length;
   el.open = !el.draft;
   el.ontoggle = () => { if (el.open) el.querySelector("textarea").focus({ preventScroll: true }); queueLayout(); };
@@ -840,7 +899,6 @@ $("tab-review").onclick = () => setTab("review");
 $("tab-code").onclick = () => setTab("code");
 
 function setTree(open) {
-  localStorage.setItem("prr-tree", open ? "1" : "0");
   $("tree").hidden = !open;
   const label = open ? "Hide file tree" : "Show file tree";
   $("files").setAttribute("aria-expanded", open);
@@ -849,7 +907,29 @@ function setTree(open) {
   $("files").innerHTML = open ? ICON.sidebarCollapse : ICON.sidebarExpand;
   if (state) queueLayout();
 }
-$("files").onclick = () => setTree($("tree").hidden);
+const narrow = matchMedia("(max-width: 639px)");
+const compactPanel = matchMedia("(max-width: 880px)");
+const restoreTree = () => setTree(!compactPanel.matches && localStorage.getItem("prr-tree") !== "0");
+compactPanel.onchange = restoreTree;
+const scroller = $("scroller");
+scroller.addEventListener("scroll", () => {
+  if (narrow.matches) $("show-pane").textContent = scroller.scrollLeft < scroller.clientWidth / 2 ? "Show diff" : "Show notes";
+}, { passive: true });
+$("show-pane").onclick = () => {
+  setTree(false);
+  scroller.scrollLeft = scroller.scrollLeft < scroller.clientWidth / 2 ? scroller.clientWidth : 0;
+};
+$("files").onclick = () => {
+  const open = $("tree").hidden;
+  if (!compactPanel.matches) localStorage.setItem("prr-tree", open ? "1" : "0");
+  setTree(open);
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && compactPanel.matches && !$("tree").hidden && !menus.some(m => m.open)) {
+    setTree(false);
+    $("files").focus();
+  }
+});
 
 // Drag or use the arrow keys on a gutter to resize a pane. Double-click resets it.
 const PANE = { left: { v: "--lw", min: 320 }, tree: { v: "--tw", min: 140 } };
@@ -880,6 +960,7 @@ document.querySelectorAll(".resizer").forEach((g) => {
 
 function renderHeader() {
   const m = state.meta;
+  $("title").title = `${m.title} · ${key} · ${m.headRefName} → ${m.baseRefName}`;
   $("title").innerHTML = `${esc(m.title)} <span class="color-fg-muted text-normal"><a class="Link--secondary" href="${esc(m.url)}" target="_blank" rel="noopener">${esc(key)}</a> · ${esc(m.headRefName)} → ${esc(m.baseRefName)}</span>`;
   $("status").innerHTML = state.status === "running"
     ? `Analyzing <span class="Counter">${state.progress.done}/${state.progress.total}</span>`
@@ -899,6 +980,19 @@ function setFormat(format) {
 const closeMenu = (id) => { $(id).open = false; $(id).querySelector("summary").focus(); };
 $("split").onclick = () => { setFormat("side-by-side"); closeMenu("settings"); };
 $("unified").onclick = () => { setFormat("line-by-line"); closeMenu("settings"); };
+const wrap = $("wrap");
+wrap.prepend($("unified").querySelector("svg").cloneNode(true));
+function setWrap(enabled) {
+  $("diff").classList.toggle("wrap", enabled);
+  wrap.setAttribute("aria-checked", enabled);
+  queueLayout();
+}
+wrap.onclick = () => {
+  const enabled = !$("diff").classList.contains("wrap");
+  localStorage.setItem("prr-wrap", enabled ? "1" : "0");
+  setWrap(enabled);
+  closeMenu("settings");
+};
 function setTests(hide) {
   view.hideTests = hide;
   localStorage.setItem("prr-tests", hide ? "1" : "0");
@@ -1121,12 +1215,13 @@ if (!res?.ok) {
 state = await res.json();
 files = state.files;
 setTab(localStorage.getItem("prr-tab") ?? "review");
-setTree(localStorage.getItem("prr-tree") !== "0");
+restoreTree();
 for (const pane of ["left", "tree"]) { const w = localStorage.getItem("prr-w-" + pane); if (w) setPane(pane, +w); }
 renderHeader();
 renderStack();
 renderReview();
 renderTree();
+setWrap(localStorage.getItem("prr-wrap") === "1");
 setFormat(view.format);
 setTests(view.hideTests);
 
